@@ -1,0 +1,17 @@
+android_app_import {
+    name: "KodamaKioskSatellite",
+    apk: "kiosk-satellite.apk",
+    preprocessed: true,
+    dex_preopt: {
+        enabled: false,
+    },
+    overrides: [
+        "AudioFX",
+        "Camera2",
+        "Eleven",
+        "Etar",
+        "ExactCalculator",
+        "Jelly",
+        "Recorder",
+    ],
+}
