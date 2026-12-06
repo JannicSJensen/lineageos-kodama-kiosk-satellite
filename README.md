@@ -1,10 +1,14 @@
 # Kodama Kiosk Satellite (experimental)
 
-An **unbuilt, untested** experiment to add [Kiosk Satellite][ks] to
+An **experimental** integration of [Kiosk Satellite][ks] into
 [LineageOS 23.2 for Kukui][kukui] (Android 16). It targets the Lenovo
-10e / Google Kodama, initially **sku16 only**. The upstream port has been
-tested on one sku16; this integration has not been built or tested on any
-device. There is no flashable release.
+10e / Google Kodama, initially **sku16 only**.
+
+One user reported booting LineageOS from USB and subsequently reported
+that it worked after being given internal-install instructions. The exact
+SKU, image written, installation details and individual hardware and app
+tests were not recorded. This is not a broadly tested or supported release;
+other devices and configurations remain unverified.
 
 This is not a port of the Echo Show image. The [Echo edition][echo] is an
 Android 11 project for different hardware; its Echo-specific services,
@@ -30,15 +34,18 @@ Upstream reports that Kodama's camera and external display do not work,
 SELinux is permissive, and wired USB ADB is unavailable in its USB-host
 configuration. Booting an image requires Developer Mode and USB boot;
 see the [upstream installation guide][install] for its prerequisites,
-limitations and destructive steps. No installation has been verified for
-this project, and this repository does not provide an installer.
+limitations and destructive steps. The upstream installer is included in
+the image; internal installation for this integration has not been
+independently verified.
 
 ## Prepare a build tree
 
-These are **experimental developer instructions**, not a tested build
-recipe. A full LineageOS 23.2 checkout, supported Linux host and substantial
-free disk space and RAM are required. Follow the [upstream build guide][build]
-to initialize a 23.2 tree, install its local manifest, sync the sources, and
+These are **experimental developer instructions**. One image was built
+using this process with the host-specific adjustments described below;
+a clean build from these instructions has not been verified. A full
+LineageOS 23.2 checkout, supported Linux host and substantial free disk
+space and RAM are required. Follow the [upstream build guide][build] to
+initialize a 23.2 tree, install its local manifest, sync the sources, and
 apply the Kukui patches. Use this pinned Kukui revision:
 
 ```sh
@@ -70,30 +77,136 @@ vendor overlay or modified product file; rerunning it with the same inputs
 is safe. It replaces the product file **link in the Lineage checkout** with
 a local copy containing the additional product inheritance; it does not
 edit the Kukui checkout. The `repo` sync is not fully pinned, and build
-compatibility has not been established.
+reproducibility has not been established.
+
+The reported build ran with `m -j1 superimage` on a 3.8 GiB RAM VM with
+substantial swap. It needed host `python3-mako` and `ninja-build`, and the
+VM's Lineage `build/soong/java/droidstubs.go` was modified to pass
+`-J-Xmx8g` to Metalava after a Java heap exhaustion failure. This was a
+local build-tree workaround, not a change to the Kukui checkout or a
+validated general-purpose fix; a machine with more RAM is recommended.
 
 Run the host-side staging checks with `python3 -m unittest discover -s tests`.
 These checks do not build Android or verify the image on hardware.
 
 A `super.img` alone is not bootable. The upstream build guide requires
-matching USB, eMMC and menu FIT images and describes packaging them; their
-availability and compatibility with this experiment have not been verified.
-Do not substitute Echo/TWRP artifacts.
+matching USB, eMMC and menu FIT images and describes packaging them. Do not
+substitute Echo/TWRP artifacts.
+
+The image prepared for that USB boot was assembled from the upstream
+[lineage23-v7 release][kukui-release], whose tag points to the pinned
+Kukui revision. Its USB, eMMC and menu boot payloads were retained, and
+its 8 GiB `super` partition was replaced with the expanded image from
+this build. The release archive was checked against GitHub's published
+SHA-256, and the boot payload configurations and replaced partition were
+checked during assembly. This does not establish reproducibility or
+compatibility beyond the reported experience.
+
+| Artifact | Size | SHA-256 |
+| --- | ---: | --- |
+| Sparse `super.img` | 1,421,459,900 bytes | `7c8b891837e63240620b0f77aa10b3578e025725fabd9a57fa25a271a72648e4` |
+| Assembled USB disk image | 11,756,634,112 bytes | `b52014952e5d3e9fc967c6b70b0cb269840e68e7cf42818842bca94dafa2690c` |
+
+These hashes identify that particular build, not all builds from this
+repository. The complete Lineage source revisions have not been captured
+for distribution, and the image used in the reported boot was not verified
+against these hashes.
+
+## Boot and installation
+
+Write the **whole USB disk image**, not the sparse `super.img`, to a USB
+stick of at least 16 GiB. Writing a disk image erases the selected stick;
+check its identity carefully and follow the [upstream installation guide][install].
+The stock release image has a 2.4 GiB userdata partition and does not
+automatically expand it to fill a larger stick.
+
+On the tablet, enable USB boot in Developer Mode as described in the
+[ChromeOS Developer Mode guide][developer-mode]. At the Developer Mode
+screen, use **Ctrl+U** with a keyboard. On supported tablet firmware,
+holding **Volume Up** for at least three seconds and releasing also selects
+USB boot. ChromeOS Recovery Mode expects ChromeOS recovery media and is not
+the Android USB boot path.
+
+If `sudo` in Crosh reports that the `no new privileges` flag is set, use
+the ChromeOS virtual terminal instead: with a physical keyboard, press
+**Ctrl+Alt+F2**, log in as `chronos`, and run
+`sudo crossystem dev_boot_usb=1`. Check with `crossystem dev_boot_usb`;
+`1` indicates USB boot is enabled. Return to ChromeOS with **Ctrl+Alt+F1**.
+The [ChromeOS button guide][buttons] describes tablet and keyboard shortcuts.
+
+To try an internal installation on Kodama sku16, boot from USB first, open
+**Install to eMMC**, and choose **Android only**. Confirm that the target
+is `11230000.mmc`; this erases the internal disk. Wait for the installer
+to finish before powering off and removing the stick. At the Developer
+Mode screen, **Ctrl+D** or a long **Volume Down** press boots the internal
+disk (hold for at least three seconds and release). Keep Developer Mode
+enabled; switching it off causes a data wipe.
+See the upstream guide for the full installer behavior and limitations.
 
 ## On-device setup and outstanding work
 
-Once an image has actually been built and booted safely, complete Android
-setup, open Kiosk Satellite, connect it to Home Assistant and enable its
-home-screen option and requested permissions. These steps and the included
-APK's installation path have **not** been validated on Kodama. Device owner,
-silent updates and Echo-specific controls are not supplied by this overlay.
+Complete Android setup, open Kiosk Satellite, connect it to Home Assistant
+and enable its home-screen option and requested permissions. These
+individual steps and the included APK's installation path have not been
+separately verified in the reported test. Device owner, silent updates
+and Echo-specific controls are not supplied by this overlay.
 
-Before any release: build the image, check its APK signature and system
-contents, verify the upstream FITs, boot the correct SKU from USB, test
-Wi-Fi, display, touch, audio, microphone, home/boot behavior and recovery,
-and develop and test a safe provisioning and update path. Check
-redistribution rights and include required third-party notices before
-publishing any image.
+Before a supported release: identify the SKU, check the installed APK
+signature and system contents, test Wi-Fi, display, touch, audio,
+microphone, home/boot behavior and recovery, and develop and test a safe
+provisioning and update path.
+
+## Sharing images on GitHub
+
+Use [GitHub Releases][github-releases] rather than committing images to
+Git. Each release asset must be **under 2 GiB**. Compress the full USB
+image, check its size, and publish its checksum alongside it. The sparse
+`super.img` may be included separately, clearly marked as not bootable.
+Only package a clean build image, never an image copied from a used device
+or stick containing account data, credentials or other personal information.
+
+For example, with GNU tools and GitHub CLI:
+
+```sh
+mkdir release-assets
+gzip -n -1 -c /path/to/lineageos-kodama-ks-usb.img > release-assets/lineageos-kodama-ks-usb.img.gz
+cp /path/to/super.img release-assets/super.img
+cd release-assets
+stat -c '%n %s bytes' lineageos-kodama-ks-usb.img.gz super.img
+sha256sum lineageos-kodama-ks-usb.img.gz super.img > SHA256SUMS
+sha256sum -c SHA256SUMS
+gzip -t lineageos-kodama-ks-usb.img.gz
+sha256sum /path/to/lineageos-kodama-ks-usb.img
+```
+
+If an asset is 2 GiB or larger, compress it further or split it into parts
+smaller than 2 GiB, and document how to reassemble and verify it. After
+checking licensing, preparing required notices and source, and committing
+the corresponding project source and release notes (including the raw USB
+image hash), upload the assets to a **draft prerelease**:
+
+```sh
+gh release create TAG --draft --prerelease --title "Experimental Kodama KS" \
+  --notes-file /path/to/release-notes.md \
+  lineageos-kodama-ks-usb.img.gz super.img SHA256SUMS
+```
+
+Replace `TAG` and the notes path. Before uploading or sharing, verify
+redistribution rights, supply required third-party notices and corresponding
+source, and record the actual source revisions, build changes, APK version
+and hashes.
+Kiosk Satellite's CC BY-NC-ND terms and the Kukui project's mixed
+GPL, Apache, LGPL and firmware terms apply; see its [NOTICE][kukui-notice].
+An image must not be shared until those obligations are satisfied.
+While the original Lineage checkout is available, `repo manifest -r` can
+capture its project revisions; also preserve and review the applied
+patches, staging changes and local build-tree modifications. A manifest
+alone does not capture those changes or fulfill source-license obligations.
+
+To use an unsplit release, download both images and `SHA256SUMS`, run
+`sha256sum -c SHA256SUMS`, then decompress the USB image with
+`gzip -dk lineageos-kodama-ks-usb.img.gz`. Compare the extracted image's
+SHA-256 with the value in the release notes before writing it to a stick.
 
 ## Licenses and credits
 
@@ -108,6 +221,11 @@ are at [its repository][ks-license]. No upstream endorsement is implied.
 [kukui]: https://github.com/alpha-liu-01/android_device_google_kukui
 [install]: https://github.com/alpha-liu-01/android_device_google_kukui/blob/815516f7deb81f0694cc34e4fd8e836bbd19a5c3/docs/install.md
 [build]: https://github.com/alpha-liu-01/android_device_google_kukui/blob/815516f7deb81f0694cc34e4fd8e836bbd19a5c3/docs/build.md
+[kukui-release]: https://github.com/alpha-liu-01/android_device_google_kukui/releases/tag/lineage23-v7
+[kukui-notice]: https://github.com/alpha-liu-01/android_device_google_kukui/blob/815516f7deb81f0694cc34e4fd8e836bbd19a5c3/NOTICE
+[developer-mode]: https://www.chromium.org/chromium-os/developer-library/guides/device/developer-mode/#booting-from-usb-or-sd-card
+[buttons]: https://www.chromium.org/chromium-os/developer-library/guides/debugging/debug-buttons/#firmware-menu-interface
+[github-releases]: https://docs.github.com/en/repositories/releasing-projects-on-github/about-releases#storage-and-bandwidth-quotas
 [ks]: https://github.com/jxlarrea/kiosk-satellite
 [ks-release]: https://github.com/jxlarrea/kiosk-satellite/releases/tag/2026.11.37
 [ks-license]: https://github.com/jxlarrea/kiosk-satellite/blob/main/LICENSE
