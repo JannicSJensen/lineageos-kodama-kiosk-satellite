@@ -112,13 +112,72 @@ repository. The complete Lineage source revisions have not been captured
 for distribution, and the image used in the reported boot was not verified
 against these hashes.
 
-## Boot and installation
+## Create a USB stick from the experimental release
 
-Write the **whole USB disk image**, not the sparse `super.img`, to a USB
-stick of at least 16 GiB. Writing a disk image erases the selected stick;
-check its identity carefully and follow the [upstream installation guide][install].
-The stock release image has a 2.4 GiB userdata partition and does not
-automatically expand it to fill a larger stick.
+The [v0.1.0 experimental prerelease][ks-image-release] contains a compressed
+USB disk image, `lineageos-kodama-ks-usb.img.gz`, and `SHA256SUMS`. Download
+these two files from the release page, or use GitHub CLI in an empty
+directory:
+
+```sh
+gh release download v0.1.0-experimental \
+  --repo JannicSJensen/lineageos-kodama-kiosk-satellite \
+  --pattern lineageos-kodama-ks-usb.img.gz --pattern SHA256SUMS
+```
+
+The separately supplied `super.img` is a sparse Android partition image:
+it is **not bootable** and is not needed to create this USB stick.
+
+On Linux, verify the download, decompress it, and verify the resulting
+disk image. These hashes apply specifically to `v0.1.0-experimental`.
+Allow about 13 GiB of free space for the compressed and decompressed files.
+
+```sh
+printf 'b8e38f33c739759a08f7b1599affa37ce098ed097a8eabd9bc47d3d74773f1ef  lineageos-kodama-ks-usb.img.gz\n' | sha256sum -c - &&
+gzip -dk lineageos-kodama-ks-usb.img.gz &&
+printf 'b52014952e5d3e9fc967c6b70b0cb269840e68e7cf42818842bca94dafa2690c  lineageos-kodama-ks-usb.img\n' | sha256sum -c -
+```
+
+Both checks must report `OK`. If a check or decompression fails, **stop**;
+do not write the image to a device.
+
+The next step **erases the entire selected USB stick**. Use a stick of at
+least 16 GiB and back up anything on it. Identify the whole USB disk by its
+model, serial, size and transport; device names can change when devices
+are connected or removed. Never choose the computer's internal disk or a
+partition such as `/dev/sdX1`.
+
+```sh
+lsblk -o NAME,PATH,SIZE,MODEL,SERIAL,TRAN,RM,RO,FSTYPE,MOUNTPOINTS
+```
+
+Unmount every mounted partition on the chosen stick. Replace `/dev/sdX`
+below with its **whole-disk** path, recheck its identity, and run:
+
+```sh
+DISK=/dev/sdX
+if [ ! -b "$DISK" ] || [ "$(lsblk -dnro TYPE "$DISK")" != disk ] ||
+   [ "$(lsblk -dnro TRAN "$DISK")" != usb ]; then
+  echo "Choose the whole USB disk, not a partition." >&2
+elif ! mounts=$(lsblk -nrpo MOUNTPOINTS "$DISK"); then
+  echo "Could not check the disk's mount points." >&2
+elif [ -n "$mounts" ]; then
+  echo "Unmount all partitions on the USB disk first." >&2
+elif ! [ "$(lsblk -bdnro SIZE "$DISK")" -ge 11756634112 ] 2>/dev/null; then
+  echo "The disk is too small or its size could not be read." >&2
+else
+  sudo dd if=lineageos-kodama-ks-usb.img of="$DISK" bs=4M status=progress conv=fsync &&
+  sudo cmp -n 11756634112 lineageos-kodama-ks-usb.img "$DISK" &&
+  echo "USB read-back matches the image."
+fi
+```
+
+Writing and reading back the 11 GiB image can take a while. Remove the
+stick only after the command completes successfully; see the boot steps
+below. The disk image's userdata partition is 2.4 GiB and does not
+automatically grow to fill a larger stick.
+
+## Boot and installation
 
 On the tablet, enable USB boot in Developer Mode as described in the
 [ChromeOS Developer Mode guide][developer-mode]. At the Developer Mode
@@ -203,10 +262,8 @@ capture its project revisions; also preserve and review the applied
 patches, staging changes and local build-tree modifications. A manifest
 alone does not capture those changes or fulfill source-license obligations.
 
-To use an unsplit release, download both images and `SHA256SUMS`, run
-`sha256sum -c SHA256SUMS`, then decompress the USB image with
-`gzip -dk lineageos-kodama-ks-usb.img.gz`. Compare the extracted image's
-SHA-256 with the value in the release notes before writing it to a stick.
+For the published experimental image, see the USB creation instructions
+above. Other releases may have different image names and hashes.
 
 ## Licenses and credits
 
@@ -226,6 +283,7 @@ are at [its repository][ks-license]. No upstream endorsement is implied.
 [developer-mode]: https://www.chromium.org/chromium-os/developer-library/guides/device/developer-mode/#booting-from-usb-or-sd-card
 [buttons]: https://www.chromium.org/chromium-os/developer-library/guides/debugging/debug-buttons/#firmware-menu-interface
 [github-releases]: https://docs.github.com/en/repositories/releasing-projects-on-github/about-releases#storage-and-bandwidth-quotas
+[ks-image-release]: https://github.com/JannicSJensen/lineageos-kodama-kiosk-satellite/releases/tag/v0.1.0-experimental
 [ks]: https://github.com/jxlarrea/kiosk-satellite
 [ks-release]: https://github.com/jxlarrea/kiosk-satellite/releases/tag/2026.11.37
 [ks-license]: https://github.com/jxlarrea/kiosk-satellite/blob/main/LICENSE
